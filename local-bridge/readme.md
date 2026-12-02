@@ -6,7 +6,7 @@
 
 ## 安装方式
 
-1. 从仓库最新 Tag 页面（如 <https://git.woa.com/jianfengye/redline/-/tags/v0.1.61>）的 **Attachments（附件）** 区域直接下载 `redline-local-ai-<version>.vsix`。
+1. 从仓库最新 Release 页面（如 <https://github.com/jianfengye/redline/releases/tag/v0.1.64>）的 **Assets** 里直接下载 `redline-local-ai-<version>.vsix`。
 2. 在本地 Cursor / VS Code 窗口按 `Cmd+Shift+P`，执行 **`Extensions: Install from VSIX...`**，选择下载好的 `redline-local-ai-<version>.vsix`。
 3. 确保本机已安装并登录 Cursor CLI（`curl https://cursor.com/install -fsS | bash` && `agent login`）。
 4. 执行 **`Developer: Reload Window`**，随后在任意 Remote-SSH 窗口中即可直接使用 Redline 的 AI 导审能力。

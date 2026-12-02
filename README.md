@@ -29,22 +29,22 @@
 
 ## 快速安装
 
-**无需自行拉代码编译打包**，`.vsix` 安装包可直接从仓库的 **Tag 页面**下载：
+**无需自行拉代码编译打包**，`.vsix` 安装包可直接从仓库的 **Release 页面**下载：
 
-1. 打开最新版本 Tag 页面：<https://git.woa.com/jianfengye/redline/-/tags/v0.1.61>（历史或后续新版本见 [全部 Tags](https://git.woa.com/jianfengye/redline/-/tags)）；
-2. 拉到页面底部的 **Attachments（附件）** 区域，直接下载对应的 `.vsix` 安装包：
-   - **主插件**：[`redline-0.1.61.vsix`](https://git.woa.com/jianfengye/redline/uploads/tags/v0.1.61/redline-0.1.61.vsix)
-   - **Remote-SSH 本机桥接插件**（仅 Remote-SSH 场景使用 AI 导审时需要）：[`redline-local-ai-0.1.2.vsix`](https://git.woa.com/jianfengye/redline/uploads/tags/v0.1.61/redline-local-ai-0.1.2.vsix)
+1. 打开最新版本 Release 页面：<https://github.com/jianfengye/redline/releases/tag/v0.1.64>（历史或后续新版本见 [全部 Releases](https://github.com/jianfengye/redline/releases)）；
+2. 在 **Assets** 里下载对应的 `.vsix` 安装包：
+   - **主插件**：[`redline-0.1.64.vsix`](https://github.com/jianfengye/redline/releases/download/v0.1.64/redline-0.1.64.vsix)
+   - **Remote-SSH 本机桥接插件**（仅 Remote-SSH 场景使用 AI 导审时需要）：[`redline-local-ai-0.1.2.vsix`](https://github.com/jianfengye/redline/releases/download/v0.1.64/redline-local-ai-0.1.2.vsix)
 
 ### 场景 A：本地开发（代码在本机）
 
 1. 在 Cursor / VS Code 中按 `Cmd+Shift+P`（Windows 为 `Ctrl+Shift+P`），执行 **`Extensions: Install from VSIX...`**。
-2. 选择 `redline-0.1.61.vsix` 完成安装。
+2. 选择 `redline-0.1.64.vsix` 完成安装。
 3. 执行一次 **`Developer: Reload Window`**，左侧活动栏即可看到 **Redline** 图标。
 
 ### 场景 B：Remote-SSH 远端开发（代码在开发机）
 
-1. 在已连接 SSH 远端的窗口中，按 `Cmd+Shift+P` 执行 **`Extensions: Install from VSIX...`**，将 **`redline-0.1.61.vsix`** 安装到 **远端开发机**。
+1. 在已连接 SSH 远端的窗口中，按 `Cmd+Shift+P` 执行 **`Extensions: Install from VSIX...`**，将 **`redline-0.1.64.vsix`** 安装到 **远端开发机**。
 2. 如需使用 **AI 导审**，再将 **`redline-local-ai-0.1.2.vsix`** 安装到 **本机（Local）**（在本地窗口执行一次 `Install from VSIX...` 即可，后续连接任意开发机均可自动复用本机 Cursor CLI）。
 3. 执行 **`Developer: Reload Window`** 使桥接生效。
 
@@ -146,14 +146,14 @@ npm test
 # 编译并打包主插件（生成 redline-<version>.vsix）
 npm run compile
 npx --yes @vscode/vsce package \
-  --baseContentUrl https://git.woa.com/jianfengye/redline/-/blob/main \
-  --baseImagesUrl https://git.woa.com/jianfengye/redline/-/raw/main
+  --baseContentUrl https://github.com/jianfengye/redline/blob/main \
+  --baseImagesUrl https://github.com/jianfengye/redline/raw/main
 
 # 如修改了 Remote-SSH 本机桥接插件，单独打包 local-bridge
 (cd local-bridge && npx --yes @vscode/vsce package \
   --out ../redline-local-ai-<version>.vsix \
-  --baseContentUrl https://git.woa.com/jianfengye/redline/-/blob/main/local-bridge \
-  --baseImagesUrl https://git.woa.com/jianfengye/redline/-/raw/main/local-bridge)
+  --baseContentUrl https://github.com/jianfengye/redline/blob/main/local-bridge \
+  --baseImagesUrl https://github.com/jianfengye/redline/raw/main/local-bridge)
 ```
 
 ## 许可
