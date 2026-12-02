@@ -42,6 +42,24 @@ const languages: Record<string, string> = {
   yml: 'yaml',
 };
 
+export function reviewFileForPath<T extends { path: string }>(files: readonly T[], relativePath: string | undefined): T | undefined {
+  if (!relativePath) {
+    return undefined;
+  }
+  return files.find((file) => file.path === relativePath);
+}
+
+export function searchIncludePattern(root: string, target: string): string {
+  const rel = relative(root, target);
+  if (!rel || rel === '.') {
+    return './';
+  }
+  if (rel.startsWith('..') || rel.split(sep).includes('..')) {
+    return './';
+  }
+  return `./${rel.split(sep).join('/')}`;
+}
+
 export function workspaceRelativePath(root: string, file: string): string | undefined {
   const rel = relative(root, file);
   if (!rel || rel.startsWith('..') || rel.split(sep).includes('..')) {

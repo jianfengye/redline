@@ -2,12 +2,12 @@
   "name": "redline",
   "displayName": "Redline",
   "description": "对照两个本地 Git 分支，标出改动",
-  "version": "0.1.16",
+  "version": "0.1.64",
   "publisher": "local",
   "private": true,
   "repository": {
     "type": "git",
-    "url": "https://github.com/jianfengye/redline.git"
+    "url": "git@git.woa.com:jianfengye/redline.git"
   },
   "engines": {
     "vscode": "^1.85.0",
@@ -18,14 +18,32 @@
   ],
   "activationEvents": [
     "onView:redline.changes",
+    "onView:redline.comments",
+    "onView:redline.aiReview",
     "onView:redline.impact"
   ],
   "main": "./dist/extension.js",
   "contributes": {
+    "configuration": {
+      "title": "Redline",
+      "properties": {
+        "redline.aiReviewModel": {
+          "type": "string",
+          "default": "composer-2.5-fast",
+          "description": "AI 快速辅助导览使用的 Cursor CLI 模型 ID（例如 composer-2.5-fast、claude-haiku-5-5-low、claude-sonnet-5-5-low、gemini-3.8-flash-low 或 auto）"
+        }
+      }
+    },
     "commands": [
       {
         "command": "redline.open",
         "title": "打开分支比对",
+        "category": "Redline"
+      },
+      {
+        "command": "redline.importMergeRequests",
+        "title": "输入你要 review 的 mr",
+        "icon": "$(git-pull-request)",
         "category": "Redline"
       },
       {
@@ -37,6 +55,59 @@
         "command": "redline.expandAll",
         "title": "全部展开",
         "icon": "$(expand-all)"
+      },
+      {
+        "command": "redline.expandRepo",
+        "title": "全部展开",
+        "icon": "$(expand-all)"
+      },
+      {
+        "command": "redline.refreshRepo",
+        "title": "刷新此仓库",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "redline.searchInRepo",
+        "title": "在仓库中查找",
+        "icon": "$(search)"
+      },
+      {
+        "command": "redline.showLocalDiff",
+        "title": "本地差异模式"
+      },
+      {
+        "command": "redline.showBranchDiff",
+        "title": "分支差异模式"
+      },
+      {
+        "command": "redline.hideUnchangedRepos",
+        "title": "隐藏无差异仓库",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "redline.showUnchangedRepos",
+        "title": "显示全部仓库",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "redline.pickVisibleRepos",
+        "title": "只显示部分仓库",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "redline.showAllRepos",
+        "title": "取消仓库筛选",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "redline.toggleTestFiles",
+        "title": "隐藏单元测试文件",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "redline.showTestFiles",
+        "title": "显示单元测试文件",
+        "icon": "$(eye)"
       },
       {
         "command": "redline.pickBranch",
@@ -62,6 +133,18 @@
         "icon": "$(folder)"
       },
       {
+        "command": "redline.pickRepoBranches",
+        "title": "更换比对分支",
+        "icon": "$(git-branch)",
+        "category": "Redline"
+      },
+      {
+        "command": "redline.switchLocalBranch",
+        "title": "切换本地分支",
+        "icon": "$(git-branch)",
+        "category": "Redline"
+      },
+      {
         "command": "redline.showImpact",
         "title": "查看影响面",
         "category": "Redline"
@@ -72,12 +155,96 @@
         "category": "Redline"
       },
       {
+        "command": "redline.createNote",
+        "title": "添加评论",
+        "enablement": "!commentIsEmpty"
+      },
+      {
+        "command": "redline.setReviewToken",
+        "title": "设置评论 Token",
+        "category": "Redline"
+      },
+      {
+        "command": "redline.refreshComments",
+        "title": "刷新评论",
+        "category": "Redline",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "redline.revealComment",
+        "title": "打开评论",
+        "category": "Redline"
+      },
+      {
+        "command": "redline.replyListedComment",
+        "title": "回复",
+        "icon": "$(reply)"
+      },
+      {
+        "command": "redline.replyNote",
+        "title": "回复",
+        "enablement": "!commentIsEmpty"
+      },
+      {
         "command": "redline.copyRelativePath",
         "title": "复制相对路径"
       },
       {
         "command": "redline.copyAbsolutePath",
         "title": "复制绝对路径"
+      },
+      {
+        "command": "redline.aiReviewActiveRepo",
+        "title": "AI 导审当前仓库",
+        "icon": "$(sparkle)",
+        "category": "Redline"
+      },
+      {
+        "command": "redline.aiReviewRepo",
+        "title": "AI 导审此仓库",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "redline.aiReviewTreeFile",
+        "title": "AI 导审此文件",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "redline.aiReviewCurrentFile",
+        "title": "AI 导审当前文件",
+        "icon": "$(sparkle)",
+        "category": "Redline"
+      },
+      {
+        "command": "redline.rerunGuideNode",
+        "title": "重新导审",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "redline.clearAiDrafts",
+        "title": "清空导审记录",
+        "icon": "$(clear-all)",
+        "category": "Redline"
+      },
+      {
+        "command": "redline.showAiReviewLog",
+        "title": "查看 AI 导审日志",
+        "icon": "$(output)",
+        "category": "Redline"
+      },
+      {
+        "command": "redline.pickAiModel",
+        "title": "切换 AI 导审模型",
+        "icon": "$(settings-gear)",
+        "category": "Redline"
+      },
+      {
+        "command": "redline.pushAiReviewProgress",
+        "title": "Redline Internal: Push AI Review Progress"
+      },
+      {
+        "command": "redline.copyAiFindingNode",
+        "title": "复制改动说明"
       }
     ],
     "viewsContainers": {
@@ -96,6 +263,14 @@
           "name": "变更文件"
         },
         {
+          "id": "redline.comments",
+          "name": "MR 评论"
+        },
+        {
+          "id": "redline.aiReview",
+          "name": "AI 导审"
+        },
+        {
           "id": "redline.impact",
           "name": "影响面"
         }
@@ -109,6 +284,11 @@
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "redline.importMergeRequests",
+          "when": "view == redline.changes",
+          "group": "navigation@0"
+        },
         {
           "command": "redline.toggleSplit",
           "when": "view == redline.changes && !redline.splitMode",
@@ -133,18 +313,207 @@
           "command": "redline.expandAll",
           "when": "view == redline.changes",
           "group": "navigation@4"
+        },
+        {
+          "command": "redline.hideUnchangedRepos",
+          "when": "view == redline.changes && !redline.hideUnchangedRepos",
+          "group": "navigation@5"
+        },
+        {
+          "command": "redline.showUnchangedRepos",
+          "when": "view == redline.changes && redline.hideUnchangedRepos",
+          "group": "navigation@5"
+        },
+        {
+          "command": "redline.pickVisibleRepos",
+          "when": "view == redline.changes",
+          "group": "navigation@7"
+        },
+        {
+          "command": "redline.showAllRepos",
+          "when": "view == redline.changes && redline.visibleRepoFilter",
+          "group": "navigation@8"
+        },
+        {
+          "command": "redline.toggleTestFiles",
+          "when": "view == redline.changes && !redline.hideTestFiles",
+          "group": "navigation@6"
+        },
+        {
+          "command": "redline.showTestFiles",
+          "when": "view == redline.changes && redline.hideTestFiles",
+          "group": "navigation@6"
+        },
+        {
+          "command": "redline.refreshComments",
+          "when": "view == redline.comments",
+          "group": "navigation"
+        },
+        {
+          "command": "redline.aiReviewActiveRepo",
+          "when": "view == redline.aiReview",
+          "group": "navigation@1"
+        },
+        {
+          "command": "redline.pickAiModel",
+          "when": "view == redline.aiReview",
+          "group": "navigation@2"
+        },
+        {
+          "command": "redline.clearAiDrafts",
+          "when": "view == redline.aiReview",
+          "group": "navigation@3"
+        },
+        {
+          "command": "redline.showAiReviewLog",
+          "when": "view == redline.aiReview",
+          "group": "navigation@4"
         }
       ],
       "view/item/context": [
         {
+          "command": "redline.aiReviewRepo",
+          "when": "viewItem =~ /^redline\\.repo/",
+          "group": "0_ai@1"
+        },
+        {
+          "command": "redline.aiReviewTreeFile",
+          "when": "viewItem =~ /^redline\\.change-[^D]/",
+          "group": "0_ai@1"
+        },
+        {
+          "command": "redline.rerunGuideNode",
+          "when": "viewItem == 'redline.aiGuideFile' || viewItem == 'redline.aiGuideRepo'",
+          "group": "inline@1"
+        },
+        {
+          "command": "redline.copyAiFindingNode",
+          "when": "viewItem == 'redline.aiChangedFn'",
+          "group": "1_copy@1"
+        },
+        {
           "command": "redline.copyRelativePath",
-          "when": "view == redline.changes && viewItem =~ /^change-/",
+          "when": "viewItem =~ /^redline\\.change-/",
           "group": "1_copy@1"
         },
         {
           "command": "redline.copyAbsolutePath",
-          "when": "view == redline.changes && viewItem =~ /^change-/",
+          "when": "viewItem =~ /^redline\\.change-/",
           "group": "1_copy@2"
+        },
+        {
+          "command": "redline.replyListedComment",
+          "when": "view == redline.comments && viewItem == mr-thread",
+          "group": "inline"
+        },
+        {
+          "command": "redline.pickRepoBranches",
+          "when": "viewItem == 'redline.repo'",
+          "group": "inline"
+        },
+        {
+          "command": "redline.switchLocalBranch",
+          "when": "viewItem == 'redline.repoLocal'",
+          "group": "inline"
+        },
+        {
+          "command": "redline.showLocalDiff",
+          "when": "viewItem == 'redline.repo'",
+          "group": "navigation"
+        },
+        {
+          "command": "redline.showBranchDiff",
+          "when": "viewItem == 'redline.repoLocal'",
+          "group": "navigation"
+        },
+        {
+          "command": "redline.refreshRepo",
+          "when": "viewItem =~ /^redline\\.repo/",
+          "group": "0_expand@0"
+        },
+        {
+          "command": "redline.expandRepo",
+          "when": "viewItem =~ /^redline\\.(repo|repoLocal|directory)$/",
+          "group": "0_expand"
+        },
+        {
+          "command": "redline.searchInRepo",
+          "when": "viewItem =~ /^redline\\.(repo|repoLocal|directory)$/",
+          "group": "0_expand@3"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "redline.replyNote",
+          "when": "false"
+        },
+        {
+          "command": "redline.createNote",
+          "when": "false"
+        },
+        {
+          "command": "redline.replyListedComment",
+          "when": "false"
+        },
+        {
+          "command": "redline.pickRepoBranches",
+          "when": "false"
+        },
+        {
+          "command": "redline.switchLocalBranch",
+          "when": "false"
+        },
+        {
+          "command": "redline.expandRepo",
+          "when": "false"
+        },
+        {
+          "command": "redline.refreshRepo",
+          "when": "false"
+        },
+        {
+          "command": "redline.searchInRepo",
+          "when": "false"
+        },
+        {
+          "command": "redline.showLocalDiff",
+          "when": "false"
+        },
+        {
+          "command": "redline.showBranchDiff",
+          "when": "false"
+        },
+        {
+          "command": "redline.aiReviewRepo",
+          "when": "false"
+        },
+        {
+          "command": "redline.aiReviewTreeFile",
+          "when": "false"
+        },
+        {
+          "command": "redline.rerunGuideNode",
+          "when": "false"
+        },
+        {
+          "command": "redline.copyAiFindingNode",
+          "when": "false"
+        },
+        {
+          "command": "redline.pushAiReviewProgress",
+          "when": "false"
+        }
+      ],
+      "comments/commentThread/context": [
+        {
+          "command": "redline.createNote",
+          "group": "inline",
+          "when": "commentController == redline && commentThreadIsEmpty"
+        },
+        {
+          "command": "redline.replyNote",
+          "group": "inline",
+          "when": "commentController == redline && !commentThreadIsEmpty"
         }
       ],
       "editor/context": [
@@ -156,12 +525,22 @@
       ],
       "redline.editorContext": [
         {
+          "command": "redline.aiReviewCurrentFile",
+          "when": "redline.reviewEditor",
+          "group": "0_ai"
+        },
+        {
           "command": "redline.showImpactAtCursor",
           "when": "redline.reviewEditor",
           "group": "1_impact"
         }
       ],
       "editor/title": [
+        {
+          "command": "redline.aiReviewCurrentFile",
+          "when": "redline.reviewEditor",
+          "group": "navigation@0"
+        },
         {
           "command": "redline.toggleSplit",
           "when": "redline.hasSelection && !redline.splitMode",

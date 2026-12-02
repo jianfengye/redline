@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shouldOpenWorkspaceFile, workspaceRelativePath } from './openTarget';
+import { reviewFileForPath, searchIncludePattern, shouldOpenWorkspaceFile, workspaceRelativePath } from './openTarget';
 
 describe('shouldOpenWorkspaceFile', () => {
   it('比较分支是当前分支且文件仍在磁盘上时打开真实文件', () => {
@@ -33,6 +33,19 @@ describe('shouldOpenWorkspaceFile', () => {
         status: 'D',
       }),
     ).toBe(false);
+  });
+
+  it('变更列表里的文件才进入比对页', () => {
+    const files = [{ path: 'service/a.go', status: 'M' as const }];
+    expect(reviewFileForPath(files, 'service/a.go')?.path).toBe('service/a.go');
+    expect(reviewFileForPath(files, 'service/b.go')).toBeUndefined();
+    expect(reviewFileForPath(files, undefined)).toBeUndefined();
+  });
+
+  it('搜索范围写成工作区里的选中目录', () => {
+    expect(searchIncludePattern('/work', '/work/TencentMeeting_cgi')).toBe('./TencentMeeting_cgi');
+    expect(searchIncludePattern('/work', '/work/TencentMeeting_cgi/src')).toBe('./TencentMeeting_cgi/src');
+    expect(searchIncludePattern('/work', '/work')).toBe('./');
   });
 
   it('把工作区里的绝对路径换成变更列表里的相对路径', () => {

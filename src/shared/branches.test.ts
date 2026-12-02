@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSafeBranchName, pickDefaultBranches } from './branches';
+import { branchChoices, isSafeBranchName, pickDefaultBranches } from './branches';
 
 describe('isSafeBranchName', () => {
   it('接受普通、多级和中文分支名', () => {
@@ -50,5 +50,42 @@ describe('pickDefaultBranches', () => {
 
   it('空列表返回空字符串', () => {
     expect(pickDefaultBranches([], null)).toEqual({ base: '', compare: '' });
+  });
+});
+
+describe('branchChoices', () => {
+  it('保留本地分支，并补上本地没有的远端分支', () => {
+    expect(
+      branchChoices(
+        ['main', 'feature'],
+        [
+          { name: 'origin/HEAD', symbolic: true },
+          { name: 'origin/main', symbolic: false },
+          { name: 'origin/cloud', symbolic: false },
+          { name: 'origin/feature/login', symbolic: false },
+        ],
+      ),
+    ).toEqual([
+      { name: 'main' },
+      { name: 'feature' },
+      { name: 'cloud', remoteRef: 'origin/cloud' },
+      { name: 'feature/login', remoteRef: 'origin/feature/login' },
+    ]);
+  });
+
+  it('两个远端同名且本地都没有时，后一个使用完整远端名', () => {
+    expect(
+      branchChoices(
+        ['main'],
+        [
+          { name: 'upstream/cloud', symbolic: false },
+          { name: 'origin/cloud', symbolic: false },
+        ],
+      ),
+    ).toEqual([
+      { name: 'main' },
+      { name: 'cloud', remoteRef: 'origin/cloud' },
+      { name: 'upstream/cloud', remoteRef: 'upstream/cloud' },
+    ]);
   });
 });

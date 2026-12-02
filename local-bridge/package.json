@@ -1,0 +1,79 @@
+{
+  "name": "redline-local-ai",
+  "displayName": "Redline Local AI Bridge",
+  "description": "在 Remote-SSH 场景下为远端 Redline 桥接调用本机 Cursor CLI (agent)",
+  "version": "0.1.2",
+  "publisher": "local",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git@git.woa.com:jianfengye/redline.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0",
+    "node": ">=18"
+  },
+  "extensionKind": [
+    "ui"
+  ],
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onCommand:redlineLocalAi.status",
+    "onCommand:redlineLocalAi.login",
+    "onCommand:redlineLocalAi.listModels",
+    "onCommand:redlineLocalAi.runPrompt",
+    "onCommand:redlineLocalAi.cancelPrompt"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "redlineLocalAi.status",
+        "title": "Redline Local AI: Status"
+      },
+      {
+        "command": "redlineLocalAi.login",
+        "title": "Redline Local AI: Login"
+      },
+      {
+        "command": "redlineLocalAi.listModels",
+        "title": "Redline Local AI: List Models"
+      },
+      {
+        "command": "redlineLocalAi.runPrompt",
+        "title": "Redline Local AI: Run Prompt"
+      },
+      {
+        "command": "redlineLocalAi.cancelPrompt",
+        "title": "Redline Local AI: Cancel Prompt"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "redlineLocalAi.status",
+          "when": "false"
+        },
+        {
+          "command": "redlineLocalAi.login",
+          "when": "false"
+        },
+        {
+          "command": "redlineLocalAi.listModels",
+          "when": "false"
+        },
+        {
+          "command": "redlineLocalAi.runPrompt",
+          "when": "false"
+        },
+        {
+          "command": "redlineLocalAi.cancelPrompt",
+          "when": "false"
+        }
+      ]
+    }
+  }
+}

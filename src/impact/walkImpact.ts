@@ -69,7 +69,7 @@ export async function walkImpact(
     const business: CallNode[] = [];
     for (const caller of callers) {
       if (isTestSymbol(caller.name, caller.path)) {
-        dropped.add(caller.name);
+        dropped.add(caller.path);
         continue;
       }
       business.push(caller);

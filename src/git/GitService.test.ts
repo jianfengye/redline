@@ -42,6 +42,62 @@ describe('GitService', () => {
     });
   });
 
+  it('列出本地分支，并补上本地没有的远端分支', async () => {
+    const run = runner((args) => {
+      if (args[0] === 'fetch') {
+        expect(args).toEqual(['fetch', '--prune', '--quiet']);
+        return { stdout: '' };
+      }
+      if (args[0] === 'for-each-ref') {
+        return { stdout: 'origin/HEAD\0refs/remotes/origin/main\norigin/main\0\norigin/cloud\0\n' };
+      }
+      if (args.includes('--show-current')) {
+        return { stdout: 'main\n' };
+      }
+      return { stdout: 'main\n' };
+    });
+    await expect(new GitService('/repo', run).listBranchChoices()).resolves.toEqual([
+      { name: 'main' },
+      { name: 'cloud', remoteRef: 'origin/cloud' },
+    ]);
+  });
+
+  it('获取远端失败时仍使用已有的远端分支记录', async () => {
+    const run = vi.fn(async (args: string[]) => {
+      if (args[0] === 'fetch') {
+        throw new Error('network down');
+      }
+      if (args[0] === 'for-each-ref') {
+        return { stdout: 'origin/cloud\0\n', truncated: false };
+      }
+      if (args.includes('--show-current')) {
+        return { stdout: 'main\n', truncated: false };
+      }
+      return { stdout: 'main\n', truncated: false };
+    });
+    await expect(new GitService('/repo', run).listBranchChoices()).resolves.toEqual([
+      { name: 'main' },
+      { name: 'cloud', remoteRef: 'origin/cloud' },
+    ]);
+  });
+
+  it('把远端分支创建为本地跟踪分支', async () => {
+    const commands: string[][] = [];
+    const run = vi.fn(async (args: string[]) => {
+      commands.push(args);
+      if (args[0] === 'rev-parse') {
+        throw new Error('fatal: Needed a single revision');
+      }
+      return { stdout: '', truncated: false };
+    });
+    await new GitService('/repo', run).materializeRemoteBranch('cloud', 'origin/cloud');
+    expect(commands).toEqual([
+      ['fetch', 'origin', 'cloud'],
+      ['rev-parse', '--verify', '--quiet', 'refs/heads/cloud'],
+      ['branch', '--track', 'cloud', 'refs/remotes/origin/cloud'],
+    ]);
+  });
+
   it('分离头指针时当前分支为空', async () => {
     const run = runner((args) => {
       if (args.includes('--show-current')) {
@@ -367,6 +423,42 @@ describe('GitService', () => {
     });
   });
 
+  it('已经在目标分支上时不再检出', async () => {
+    const commands: string[][] = [];
+    const run = vi.fn(async (args: string[]) => {
+      commands.push(args);
+      if (args[0] === 'rev-parse') {
+        return { stdout: 'ok\n', truncated: false };
+      }
+      return { stdout: 'feature\n', truncated: false };
+    });
+    await new GitService('/repo', run).checkoutBranch('feature');
+    expect(commands).toEqual([
+      ['rev-parse', '--verify', '--quiet', 'refs/heads/feature'],
+      ['branch', '--show-current'],
+    ]);
+  });
+
+  it('把工作区切换到比较分支', async () => {
+    const commands: string[][] = [];
+    const run = vi.fn(async (args: string[]) => {
+      commands.push(args);
+      if (args[0] === 'rev-parse') {
+        return { stdout: 'ok\n', truncated: false };
+      }
+      if (args[0] === 'branch') {
+        return { stdout: 'main\n', truncated: false };
+      }
+      return { stdout: '', truncated: false };
+    });
+    await new GitService('/repo', run).checkoutBranch('feature');
+    expect(commands).toEqual([
+      ['rev-parse', '--verify', '--quiet', 'refs/heads/feature'],
+      ['branch', '--show-current'],
+      ['checkout', 'feature'],
+    ]);
+  });
+
   it('将当前分支快进合并到远端上游', async () => {
     const run = vi.fn(async (args: string[]) => {
       const command = args.join(' ');
@@ -384,5 +476,41 @@ describe('GitService', () => {
       return { stdout: '', truncated: false };
     });
     await expect(new GitService('/repo', run).syncCurrentBranch('main')).resolves.toBeUndefined();
+  });
+
+  it('本地差异包含已跟踪改动和未提交的新文件', async () => {
+    const commands: string[][] = [];
+    const run = vi.fn(async (args: string[]) => {
+      commands.push(args);
+      if (args.includes('diff') && args.includes('--name-status')) {
+        return { stdout: 'M\tsrc/a.ts\n', truncated: false };
+      }
+      return { stdout: 'notes/new.ts\0../secret.ts\0', truncated: false };
+    });
+    await expect(new GitService('/repo', run).localDiffNames()).resolves.toEqual([
+      { status: 'M', path: 'src/a.ts' },
+      { status: 'A', path: 'notes/new.ts' },
+    ]);
+    expect(commands).toEqual([
+      ['-c', 'core.quotepath=false', 'diff', '--name-status', '--find-renames', 'HEAD'],
+      ['-c', 'core.quotepath=false', 'ls-files', '--others', '--exclude-standard', '-z'],
+    ]);
+  });
+
+  it('未跟踪文件用空文件对比得到补丁', async () => {
+    const commands: string[][] = [];
+    const run = vi.fn(async (args: string[]) => {
+      commands.push(args);
+      if (args.includes('HEAD')) {
+        return { stdout: '\n', truncated: false };
+      }
+      return { stdout: '@@ -0,0 +1 @@\n+hello\n', truncated: false };
+    });
+    await expect(new GitService('/repo', run).localDiffFile({ status: 'A', path: 'notes/new.ts' })).resolves.toMatchObject({
+      path: 'notes/new.ts',
+      status: 'A',
+      patch: '@@ -0,0 +1 @@\n+hello\n',
+    });
+    expect(commands[1]).toEqual(['-c', 'core.quotepath=false', 'diff', '--no-index', '--', '/dev/null', 'notes/new.ts']);
   });
 });

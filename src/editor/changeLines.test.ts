@@ -8,6 +8,7 @@ describe('collectChangedLines', () => {
     expect(collectChangedLines(patch)).toEqual({
       modified: [2],
       added: [3],
+      previous: [{ line: 2, text: '原: old' }],
     });
   });
 
@@ -17,6 +18,7 @@ describe('collectChangedLines', () => {
     expect(collectChangedLines(patch)).toEqual({
       modified: [],
       added: [2],
+      previous: [],
     });
   });
 
@@ -26,6 +28,7 @@ describe('collectChangedLines', () => {
     expect(collectChangedLines(patch)).toEqual({
       modified: [],
       added: [],
+      previous: [{ line: 1, text: '删: gone' }],
     });
   });
 });

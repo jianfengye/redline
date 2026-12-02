@@ -9,10 +9,9 @@
     "skipLibCheck": true,
     "moduleResolution": "node",
     "outDir": "dist",
-    "rootDir": "src",
     "sourceMap": true,
     "noEmit": true,
     "types": ["node", "vitest/globals"]
   },
-  "include": ["src"]
+  "include": ["src", "local-bridge/src"]
 }

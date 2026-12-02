@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ImpactStore } from './ImpactStore';
-import { isTestSymbol } from './testSymbol';
+import { isGeneratedOrMockCaller, isTestSymbol } from './testSymbol';
 import { impactHeadline, walkImpact, type CallNode, type ImpactTreeNode } from './walkImpact';
 
 function names(tree: ImpactTreeNode | undefined): unknown {
@@ -30,6 +30,13 @@ describe('测试符号', () => {
     expect(isTestSymbol('SpacePayAbtest', 'rpc/a.go')).toBe(false);
     expect(isTestSymbol('ExampleText', 'rpc/a.go')).toBe(false);
   });
+
+  it('过滤 protobuf/trpc 生成代码与 mock 调用方，保证停在真实业务入口', () => {
+    expect(isGeneratedOrMockCaller('_AsrService_OpenConvert_Handler', 'stub/asr.trpc.go')).toBe(true);
+    expect(isGeneratedOrMockCaller('Invoke', 'api/asr.pb.go')).toBe(true);
+    expect(isGeneratedOrMockCaller('OpenConvert', 'mocks/service_mock.go')).toBe(true);
+    expect(isGeneratedOrMockCaller('OpenConvert', 'service/v2_operate_transcription.go')).toBe(false);
+  });
 });
 
 describe('影响面追溯', () => {
@@ -39,8 +46,10 @@ describe('影响面追溯', () => {
   const rpc = node('HandleBusiness', 'rpc/biz.go', 20);
   const cron = node('CronSpace', 'rpc/cron.go', 4);
   const test = node('TestSpace', 'rpc/a_test.go', 1);
+  const sameFile = node('TestSpaceAgain', 'rpc/a_test.go', 20);
+  const otherFile = node('TestOther', 'rpc/b_test.go', 3);
   const callers = new Map<string, CallNode[]>([
-    [target.key, [http, auth, test]],
+    [target.key, [http, auth, test, sameFile, otherFile]],
     [auth.key, [rpc, cron]],
     [http.key, []],
     [rpc.key, []],
@@ -51,7 +60,7 @@ describe('影响面追溯', () => {
     const impact = await walkImpact(target, async (item) => callers.get(item.key) ?? []);
     expect(impact.entries).toBe(3);
     expect(impact.depth).toBe(3);
-    expect(impact.droppedTests).toEqual(['TestSpace']);
+    expect(impact.droppedTests).toEqual(['rpc/a_test.go', 'rpc/b_test.go']);
     expect(impact.paths.map((path) => path.chain.map((item) => item.name))).toEqual([
       ['HandleUserSpace', 'SpacePayAbtest'],
       ['HandleBusiness', 'CheckRoleAuth', 'SpacePayAbtest'],

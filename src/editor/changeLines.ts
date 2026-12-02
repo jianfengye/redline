@@ -1,34 +1,54 @@
 import { parseUnifiedDiff } from '../shared/diff';
 
+export interface PreviousLine {
+  line: number;
+  text: string;
+}
+
 export interface ChangedLines {
   added: number[];
   modified: number[];
+  previous: PreviousLine[];
 }
 
 export function collectChangedLines(patch: string): ChangedLines {
   const added: number[] = [];
   const modified: number[] = [];
+  const previous: PreviousLine[] = [];
   for (const hunk of parseUnifiedDiff(patch).hunks) {
-    let pendingDeletes = 0;
+    let pendingDeletes: string[] = [];
+    let lastNewLine = 0;
+    const flushDeletes = (anchor: number) => {
+      if (anchor < 1) {
+        return;
+      }
+      for (const text of pendingDeletes) {
+        previous.push({ line: anchor, text: `删: ${text}` });
+      }
+      pendingDeletes = [];
+    };
     for (const line of hunk.lines) {
       if (line.type === 'delete') {
-        pendingDeletes += 1;
+        pendingDeletes.push(line.content);
         continue;
       }
       if (line.type === 'context') {
-        pendingDeletes = 0;
+        flushDeletes(line.newLineNumber ?? lastNewLine);
+        lastNewLine = line.newLineNumber ?? lastNewLine;
         continue;
       }
       if (!line.newLineNumber) {
         continue;
       }
-      if (pendingDeletes > 0) {
+      lastNewLine = line.newLineNumber;
+      if (pendingDeletes.length > 0) {
         modified.push(line.newLineNumber);
-        pendingDeletes -= 1;
+        previous.push({ line: line.newLineNumber, text: `原: ${pendingDeletes.shift() ?? ''}` });
       } else {
         added.push(line.newLineNumber);
       }
     }
+    flushDeletes(lastNewLine);
   }
-  return { added, modified };
+  return { added, modified, previous };
 }

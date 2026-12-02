@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { isSafeBranchName } from '../shared/branches';
+import { branchChoices, isSafeBranchName, type BranchChoice } from '../shared/branches';
 import { parseNameStatus, type DiffFile, type FileStatus } from '../shared/diff';
 import { chooseReviewBase } from './reviewBase';
 
@@ -77,6 +77,42 @@ export class GitService {
     return { branches, current: name || null };
   }
 
+  async listBranchChoices(): Promise<BranchChoice[]> {
+    try {
+      await this.execute(['fetch', '--prune', '--quiet']);
+    } catch (error) {
+      if (error instanceof Error && error.message === '未找到 Git，请先安装并加入 PATH') {
+        throw error;
+      }
+    }
+    const listed = await this.listBranches();
+    const remotes = await this.execute(['for-each-ref', '--format=%(refname:short)%00%(symref)', 'refs/remotes']);
+    const remoteRefs = remotes.stdout
+      .split('\n')
+      .map(parseRemoteRefLine)
+      .filter((ref): ref is { name: string; symbolic: boolean } => ref !== undefined);
+    return branchChoices(listed.branches, remoteRefs);
+  }
+
+  async materializeRemoteBranch(name: string, remoteRef: string): Promise<void> {
+    this.assertSafeBranch(name);
+    this.assertSafeBranch(remoteRef);
+    const remote = remoteRef.slice(0, remoteRef.indexOf('/'));
+    const branch = remoteRef.slice(remoteRef.indexOf('/') + 1);
+    this.assertSafeBranch(remote);
+    this.assertSafeBranch(branch);
+    await this.execute(['fetch', remote, branch]);
+    try {
+      await this.execute(['rev-parse', '--verify', '--quiet', `refs/heads/${name}`]);
+      return;
+    } catch (error) {
+      if (error instanceof Error && error.message === '未找到 Git，请先安装并加入 PATH') {
+        throw error;
+      }
+    }
+    await this.execute(['branch', '--track', name, `refs/remotes/${remoteRef}`]);
+  }
+
   async reviewBase(base: string, compare: string): Promise<ReviewBase> {
     this.assertSafeBranch(base);
     this.assertSafeBranch(compare);
@@ -152,6 +188,16 @@ export class GitService {
     await this.fastForwardBranch(branch);
   }
 
+  async checkoutBranch(branch: string): Promise<void> {
+    this.assertSafeBranch(branch);
+    await this.verifyBranch(branch);
+    const current = (await this.execute(['branch', '--show-current'])).stdout.trim();
+    if (current === branch) {
+      return;
+    }
+    await this.execute(['checkout', branch]);
+  }
+
   async syncBranch(branch: string): Promise<void> {
     this.assertSafeBranch(branch);
     const current = (await this.execute(['branch', '--show-current'])).stdout.trim();
@@ -177,6 +223,14 @@ export class GitService {
     await this.execute(['merge', '--ff-only', upstream]);
   }
 
+  async originUrl(): Promise<string> {
+    const url = (await this.execute(['remote', 'get-url', 'origin'])).stdout.trim();
+    if (!url) {
+      throw new Error('当前仓库没有 origin 远端');
+    }
+    return url;
+  }
+
   async diffNames(base: string, compare: string): Promise<DiffFile[]> {
     const { revision } = await this.reviewBase(base, compare);
     const { stdout } = await this.execute([
@@ -191,12 +245,63 @@ export class GitService {
     return parseNameStatus(stdout);
   }
 
-  async diffFile(base: string, compare: string, file: DiffFile): Promise<FileDiffResult> {
+  async localDiffNames(): Promise<DiffFile[]> {
+    const { stdout } = await this.execute([
+      '-c',
+      'core.quotepath=false',
+      'diff',
+      '--name-status',
+      '--find-renames',
+      'HEAD',
+    ]);
+    const tracked = parseNameStatus(stdout);
+    const untracked = await this.execute([
+      '-c',
+      'core.quotepath=false',
+      'ls-files',
+      '--others',
+      '--exclude-standard',
+      '-z',
+    ]);
+    const seen = new Set(tracked.map((file) => file.path));
+    const extras: DiffFile[] = [];
+    for (const path of untracked.stdout.split('\0')) {
+      if (!path || seen.has(path) || !isSafeRepoPath(path)) {
+        continue;
+      }
+      seen.add(path);
+      extras.push({ status: 'A', path });
+    }
+    return [...tracked, ...extras];
+  }
+
+  async localDiffFile(file: DiffFile, contextLines = 3): Promise<FileDiffResult> {
+    if (!isSafeRepoPath(file.path) || (file.oldPath !== undefined && !isSafeRepoPath(file.oldPath))) {
+      throw new Error('无效的文件路径');
+    }
+    const uFlag = `-U${Math.max(0, Math.floor(contextLines))}`;
+    const paths = file.oldPath && file.oldPath !== file.path ? [file.oldPath, file.path] : [file.path];
+    const result = await this.execute(
+      ['-c', 'core.quotepath=false', 'diff', '--find-renames', uFlag, 'HEAD', '--', ...paths],
+      fileDiffLimit,
+    );
+    if (result.stdout.trim()) {
+      return fileDiffResult(file, result.stdout, result.truncated);
+    }
+    const created = await this.execute(
+      ['-c', 'core.quotepath=false', 'diff', '--no-index', '--', '/dev/null', file.path],
+      fileDiffLimit,
+    );
+    return fileDiffResult(file, created.stdout, created.truncated);
+  }
+
+  async diffFile(base: string, compare: string, file: DiffFile, contextLines = 3): Promise<FileDiffResult> {
     this.assertSafeBranch(base);
     this.assertSafeBranch(compare);
     if (!isSafeRepoPath(file.path) || (file.oldPath !== undefined && !isSafeRepoPath(file.oldPath))) {
       throw new Error('无效的文件路径');
     }
+    const uFlag = `-U${Math.max(0, Math.floor(contextLines))}`;
     const { revision } = await this.reviewBase(base, compare);
     const paths = file.oldPath && file.oldPath !== file.path ? [file.oldPath, file.path] : [file.path];
     const result = await this.execute(
@@ -205,7 +310,7 @@ export class GitService {
         'core.quotepath=false',
         'diff',
         '--find-renames',
-        '-U3',
+        uFlag,
         revision,
         `refs/heads/${compare}`,
         '--',
@@ -213,16 +318,7 @@ export class GitService {
       ],
       fileDiffLimit,
     );
-    const kind = classifyPatch(result.stdout);
-    return {
-      path: file.path,
-      ...(file.oldPath ? { oldPath: file.oldPath } : {}),
-      status: file.status,
-      binary: kind.binary,
-      submodule: kind.submodule,
-      truncated: result.truncated,
-      patch: kind.binary || kind.submodule ? '' : result.stdout,
-    };
+    return fileDiffResult(file, result.stdout, result.truncated);
   }
 
   async showFile(ref: string, path: string): Promise<ShownFile> {
@@ -244,10 +340,25 @@ export class GitService {
       if (result.truncated) {
         throw new Error('文件过大，无法完整打开');
       }
-      if (result.stdout.includes('\0')) {
-        return { content: '', missing: false, binary: true };
+      return shownFile(result.stdout);
+    } catch (error) {
+      if (isMissingPathError(error)) {
+        return { content: '', missing: true, binary: false };
       }
-      return { content: result.stdout, missing: false, binary: false };
+      throw error;
+    }
+  }
+
+  async showHeadFile(path: string): Promise<ShownFile> {
+    if (!isSafeRepoPath(path)) {
+      throw new Error('无效的文件路径');
+    }
+    try {
+      const result = await this.execute(['-c', 'core.quotepath=false', 'show', `HEAD:${path}`], fileDiffLimit);
+      if (result.truncated) {
+        throw new Error('文件过大，无法完整打开');
+      }
+      return shownFile(result.stdout);
     } catch (error) {
       if (isMissingPathError(error)) {
         return { content: '', missing: true, binary: false };
@@ -311,6 +422,26 @@ export class GitService {
   }
 }
 
+function fileDiffResult(file: DiffFile, stdout: string, truncated: boolean): FileDiffResult {
+  const kind = classifyPatch(stdout);
+  return {
+    path: file.path,
+    ...(file.oldPath ? { oldPath: file.oldPath } : {}),
+    status: file.status,
+    binary: kind.binary,
+    submodule: kind.submodule,
+    truncated,
+    patch: kind.binary || kind.submodule ? '' : stdout,
+  };
+}
+
+function shownFile(stdout: string): ShownFile {
+  if (stdout.includes('\0')) {
+    return { content: '', missing: false, binary: true };
+  }
+  return { content: stdout, missing: false, binary: false };
+}
+
 export function classifyPatch(patch: string): { binary: boolean; submodule: boolean } {
   const head = patch.slice(0, 4000);
   return {
@@ -328,6 +459,18 @@ export function isSafeRepoPath(path: string): boolean {
 
 function isCommitSha(value: string): boolean {
   return /^[0-9a-f]{40}$/i.test(value);
+}
+
+function parseRemoteRefLine(line: string): { name: string; symbolic: boolean } | undefined {
+  const trimmed = line.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const [name, symref = ''] = trimmed.split('\0');
+  if (!name) {
+    return undefined;
+  }
+  return { name, symbolic: symref.trim().length > 0 || name.endsWith('/HEAD') };
 }
 
 function parseUpstream(upstream: string): { remote: string; branch: string } {
@@ -364,6 +507,11 @@ function defaultGitRunner(args: string[], cwd: string, maxBytes = 2 * 1024 * 102
           return;
         }
         if (error) {
+          const status = (error as { code?: unknown }).code;
+          if (status === 1 && args.includes('--no-index')) {
+            resolve({ stdout, truncated: false });
+            return;
+          }
           reject(new Error(stderr.trim() || error.message.trim() || 'Git 命令执行失败'));
           return;
         }

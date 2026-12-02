@@ -97,4 +97,39 @@ describe('GitService 真实仓库', () => {
       rmSync(cwd, { recursive: true, force: true });
     }
   });
+
+  it('选择本地没有的远端分支时先拉取到本地再比较', async () => {
+    const origin = mkdtempSync(join(tmpdir(), 'reviewer-origin-'));
+    const work = mkdtempSync(join(tmpdir(), 'reviewer-work-'));
+    try {
+      git(origin, ['init', '-b', 'main']);
+      git(origin, ['config', 'user.email', 'reviewer@example.com']);
+      git(origin, ['config', 'user.name', 'Reviewer']);
+      writeFileSync(join(origin, 'base.txt'), 'base\n');
+      git(origin, ['add', '.']);
+      git(origin, ['commit', '-m', 'base']);
+      git(origin, ['checkout', '-b', 'cloud']);
+      writeFileSync(join(origin, 'cloud.txt'), 'cloud\n');
+      git(origin, ['add', '.']);
+      git(origin, ['commit', '-m', 'cloud']);
+      git(origin, ['checkout', 'main']);
+      git(work, ['clone', '--no-local', origin, '.']);
+
+      const service = new GitService(work);
+      const choices = await service.listBranchChoices();
+      expect(choices).toEqual(
+        expect.arrayContaining([
+          { name: 'main' },
+          { name: 'cloud', remoteRef: 'origin/cloud' },
+        ]),
+      );
+      await service.materializeRemoteBranch('cloud', 'origin/cloud');
+      const listed = await service.listBranches();
+      expect(listed.branches).toEqual(expect.arrayContaining(['main', 'cloud']));
+      await expect(service.diffNames('main', 'cloud')).resolves.toEqual([{ status: 'A', path: 'cloud.txt' }]);
+    } finally {
+      rmSync(origin, { recursive: true, force: true });
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
 });

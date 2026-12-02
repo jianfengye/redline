@@ -1,0 +1,4 @@
+src/**
+**/*.map
+*.vsix
+.DS_Store

@@ -15,7 +15,7 @@ export class ImpactPanel implements vscode.TreeDataProvider<ImpactTreeNode> {
 
   show(summary: ImpactSummary): void {
     this.summary = summary;
-    this.note = summary.droppedTests.length ? `已排除测试：${summary.droppedTests.join('、')}` : '';
+    this.note = summary.droppedTests.length ? `已排除测试文件 ${summary.droppedTests.length} 个` : '';
     this.publish(impactHeadline(summary));
     this.emitter.fire(undefined);
   }
